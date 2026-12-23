@@ -1,0 +1,228 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "An item listed in the FeshoraBD online storefront.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "price": { "type": "number" },
+        "variety": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "images": { "type": "array", "description": "Up to 6 product image URLs" },
+        "colors": { "type": "array", "description": "Up to 10 color option objects { name, hex }" },
+        "isFeatured": { "type": "boolean" },
+        "isNew": { "type": "boolean" },
+        "inStock": { "type": "boolean" },
+        "adTagline": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "price", "variety", "images", "colors", "isFeatured", "isNew", "inStock", "createdAt"]
+    },
+    "Variety": {
+      "title": "Variety",
+      "description": "Admin-defined product category or variety.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "sortOrder", "createdAt"]
+    },
+    "Promotion": {
+      "title": "Promotion",
+      "description": "Homepage latest news and featured product ad banner.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "imageUrl", "active", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer star rating and written review for a product.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 2, "maxLength": 800 },
+        "likesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "reviewerName", "rating", "comment", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer purchase or pickup booking order with isolated PII and payment verification metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "orderType": { "type": "string", "enum": ["home_delivery", "pickup"] },
+        "deliveryZone": { "type": "string", "enum": ["dimla_nilphamari", "inside_dhaka", "outside_dhaka", "pickup"] },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 400 },
+        "items": { "type": "array", "description": "Line items (1..20)" },
+        "subtotal": { "type": "number" },
+        "deliveryCharge": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "delivered", "cancelled"] },
+        "paymentMethod": { "type": "string", "enum": ["cod_advance", "online_full"] },
+        "paymentChannel": { "type": "string", "enum": ["bkash", "nagad", "gateway"] },
+        "paymentTiming": { "type": "string", "enum": ["paid_now", "pay_later_whatsapp"] },
+        "payableNow": { "type": "number" },
+        "dueOnDelivery": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "submitted", "verified", "rejected"] },
+        "paymentSenderNumber": { "type": "string", "maxLength": 25 },
+        "paymentTrxId": { "type": "string", "maxLength": 60 },
+        "paymentScreenshotUrl": { "type": "string", "maxLength": 1200 },
+        "paymentNote": { "type": "string", "maxLength": 300 },
+        "paymentVerifiedAt": { "type": "string", "format": "date-time" },
+        "paymentVerifiedBy": { "type": "string", "maxLength": 120 },
+        "paymentGatewayProvider": { "type": "string", "maxLength": 40 },
+        "parcelOtp": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[0-9]{6}$" },
+        "otpVerified": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "emailSent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "orderType", "customerName", "phone", "location", "address", "items", "subtotal", "deliveryCharge", "totalPrice", "status", "emailSent", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Customer account profile with immutable identity fields and editable avatar, address, and default delivery zone.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "address": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "defaultDeliveryZone": { "type": "string", "enum": ["dimla_nilphamari", "inside_dhaka", "outside_dhaka", "pickup"] },
+        "photoUrl": { "type": "string", "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "phone", "address", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Private support chat thread between a customer and FeshoraBD admin.",
+      "type": "object",
+      "properties": {
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "customerPhone": { "type": "string", "maxLength": 25 },
+        "customerPhotoUrl": { "type": "string", "maxLength": 1200 },
+        "lastMessage": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "lastSenderRole": { "type": "string", "enum": ["customer", "admin"] },
+        "unreadByAdmin": { "type": "boolean" },
+        "unreadByCustomer": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerUid", "customerName", "lastMessage", "lastSenderRole", "unreadByAdmin", "unreadByCustomer", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a customer-to-admin chat thread.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderRole": { "type": "string", "enum": ["customer", "admin"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderRole", "senderName", "text", "createdAt"]
+    },
+    "ShopSettings": {
+      "title": "ShopSettings",
+      "description": "Pickup location, contact/WhatsApp info, bKash/Nagad numbers, and 3-zone delivery fee configuration.",
+      "type": "object",
+      "properties": {
+        "pickupAddress": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "pickupHours": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "contactPhone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "bkashNumber": { "type": "string", "maxLength": 30 },
+        "nagadNumber": { "type": "string", "maxLength": 30 },
+        "mfsAccountType": { "type": "string", "enum": ["personal", "merchant", "agent"] },
+        "facebookUrl": { "type": "string", "maxLength": 300 },
+        "deliveryChargeDimla": { "type": "number" },
+        "deliveryChargeInside": { "type": "number" },
+        "deliveryChargeOutside": { "type": "number" },
+        "heroTagline": { "type": "string", "maxLength": 140 },
+        "heroHeadline": { "type": "string", "maxLength": 160 },
+        "heroSlogan": { "type": "string", "maxLength": 140 },
+        "heroBannerLabel": { "type": "string", "maxLength": 120 },
+        "heroBannerTitle": { "type": "string", "maxLength": 160 },
+        "heroBannerSubtitle": { "type": "string", "maxLength": 320 },
+        "heroBannerImageUrl": { "type": "string", "maxLength": 1200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pickupAddress", "pickupHours", "contactPhone", "deliveryChargeInside", "deliveryChargeOutside", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Explicitly authorized admin document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Publicly readable catalog products; admin-only write."
+    },
+    "/varieties/{varietyId}": {
+      "schema": { "$ref": "#/entities/Variety" },
+      "description": "Publicly readable product varieties/categories; admin-only write."
+    },
+    "/promotions/{promotionId}": {
+      "schema": { "$ref": "#/entities/Promotion" },
+      "description": "Publicly readable homepage ad/news banners; admin-only write."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Publicly readable and creatable product reviews; admin-only delete/update."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Orders readable by owning user or admin; creatable with strict validation."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer profile readable by owner or admin; owner can only update photoUrl and address."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Customer-admin chat threads readable/writable by owning customer and admin."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Chat messages readable/creatable by owning customer and admin."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ShopSettings" },
+      "description": "Publicly readable shop pickup and delivery settings; admin-only write."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role registry readable only by the matching user or primary admin."
+    }
+  }
+}

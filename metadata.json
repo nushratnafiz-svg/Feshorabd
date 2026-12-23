@@ -1,0 +1,6 @@
+{
+  "name": "FeshoraBD — ফ্যাশন ও লাইফস্টাইল শপ",
+  "description": "FeshoraBD-এর অফিশিয়াল বাংলা মিনিমালিস্ট অনলাইন শপিং ওয়েবসাইট।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
