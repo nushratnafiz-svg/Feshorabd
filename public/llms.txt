@@ -1,0 +1,5 @@
+# FeshoraBD
+> FeshoraBD-এর অফিশিয়াল বাংলা মিনিমালিস্ট অনলাইন শপিং ওয়েবসাইট।
+
+- Website: https://feshorabd.web.app/
+- Sitemap: https://feshorabd.web.app/sitemap.xml
