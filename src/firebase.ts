@@ -7,7 +7,9 @@ import {
   reload,
   sendEmailVerification,
   signInWithEmailAndPassword,
+  getRedirectResult,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   User,
@@ -77,11 +79,32 @@ export function subscribeToAuthState(
   });
 }
 
-export async function signInAdminWithGoogle(): Promise<{ user: User; accessToken: string | null }> {
-  const result = await signInWithPopup(auth, googleProvider);
+export async function consumeRedirectSignInResult(): Promise<{ user: User; accessToken: string | null } | null> {
+  const result = await getRedirectResult(auth);
+  if (!result) return null;
   const credential = GoogleAuthProvider.credentialFromResult(result);
   cachedAccessToken = credential?.accessToken ?? null;
   return { user: result.user, accessToken: cachedAccessToken };
+}
+
+export async function signInAdminWithGoogle(): Promise<{ user: User; accessToken: string | null }> {
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    cachedAccessToken = credential?.accessToken ?? null;
+    return { user: result.user, accessToken: cachedAccessToken };
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return new Promise(() => {});
+    }
+    throw err;
+  }
 }
 
 export async function signInAdminWithEmail(email: string, password: string): Promise<User> {
