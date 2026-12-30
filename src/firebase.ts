@@ -166,22 +166,9 @@ export async function uploadAvatarImage(file: File, idToken: string): Promise<st
     reader.readAsDataURL(file);
   });
 
-  const res = await fetch('/api/upload-avatar', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      mimeType: file.type,
-      data: base64,
-    }),
-  });
-  const json = (await res.json()) as { url?: string; error?: string };
-  if (!res.ok || !json.url) {
-    throw new Error(json.error || 'প্রোফাইল ছবি আপলোড ব্যর্থ হয়েছে।');
-  }
-  return json.url;
+  const url = await uploadBase64ToImgbb(base64);
+  if (!url) throw new Error('প্রোফাইল ছবি আপলোড ব্যর্থ হয়েছে।');
+  return url;
 }
 
 export async function uploadPaymentProofImage(file: File): Promise<string> {
@@ -192,21 +179,9 @@ export async function uploadPaymentProofImage(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 
-  const res = await fetch('/api/upload-payment-proof', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      mimeType: file.type,
-      data: base64,
-    }),
-  });
-  const json = (await res.json()) as { url?: string; error?: string };
-  if (!res.ok || !json.url) {
-    throw new Error(json.error || 'পেমেন্ট স্ক্রিনশট আপলোড ব্যর্থ হয়েছে।');
-  }
-  return json.url;
+  const url = await uploadBase64ToImgbb(base64);
+  if (!url) throw new Error('পেমেন্ট স্ক্রিনশট আপলোড ব্যর্থ হয়েছে।');
+  return url;
 }
 
 export enum OperationType {

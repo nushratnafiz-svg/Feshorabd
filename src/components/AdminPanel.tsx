@@ -704,24 +704,8 @@ export function AdminPanel({
         reader.readAsDataURL(file);
       });
 
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          filename: file.name,
-          mimeType: file.type,
-          data: base64,
-        }),
-      });
-      const json = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !json.url) {
-        setStatusNotice(json.error || 'ছবি আপলোড ব্যর্থ হয়েছে।');
-        return;
-      }
-      onUrl(json.url);
+      const uploadedUrl = await uploadBase64ToImgbb(base64);
+      onUrl(uploadedUrl);
       setStatusNotice('ছবি সফলভাবে আপলোড হয়েছে।');
     } catch {
       setStatusNotice('ছবি আপলোড করতে সমস্যা হয়েছে।');
