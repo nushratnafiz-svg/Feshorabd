@@ -304,14 +304,7 @@ export function AdminPanel({
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
-    fetch('/api/payments/gateway-status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data) setGatewayStatus(data);
-      })
-      .catch(() => {
-        // Ignore network error silently
-      });
+    Promise.resolve({ autoVerificationAvailable: false }).then((data) => { if (active) setGatewayStatus(data); });
     return () => {
       active = false;
     };

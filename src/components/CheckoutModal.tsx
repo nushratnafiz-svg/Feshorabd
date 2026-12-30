@@ -105,12 +105,7 @@ export function CheckoutModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    fetch('/api/payments/gateway-status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { autoVerificationAvailable?: boolean } | null) => {
-        setAutoGatewayReady(Boolean(data?.autoVerificationAvailable));
-      })
-      .catch(() => setAutoGatewayReady(false));
+    Promise.resolve({ autoVerificationAvailable: false }).then((data) => setAutoGatewayReady(Boolean(data.autoVerificationAvailable)));
   }, [isOpen]);
 
   useEffect(() => {

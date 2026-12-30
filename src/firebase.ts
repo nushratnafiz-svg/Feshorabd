@@ -49,6 +49,27 @@ try {
 export const db = dbInstance;
 export const auth = getAuth(app);
 
+async function uploadBase64ToImgbb(base64OrDataUrl: string): Promise<string> {
+  const apiKey = (import.meta as { env?: Record<string, string> }).env?.VITE_IMGBB_API_KEY;
+  if (!apiKey) {
+    throw new Error('VITE_IMGBB_API_KEY সেট করা নেই');
+  }
+  const cleanBase64 = base64OrDataUrl.includes(',')
+    ? base64OrDataUrl.split(',')[1]
+    : base64OrDataUrl;
+  const body = new URLSearchParams({ image: cleanBase64 });
+  const res = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    body,
+  });
+  const data = await res.json();
+  const url = data?.data?.url || data?.data?.display_url;
+  if (!res.ok || !data?.success || !url) {
+    throw new Error('ছবি আপলোড করতে সমস্যা হয়েছে।');
+  }
+  return String(url);
+}
+
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/drive.readonly',
