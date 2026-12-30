@@ -707,8 +707,9 @@ export function AdminPanel({
       const uploadedUrl = await uploadBase64ToImgbb(base64);
       onUrl(uploadedUrl);
       setStatusNotice('ছবি সফলভাবে আপলোড হয়েছে।');
-    } catch {
-      setStatusNotice('ছবি আপলোড করতে সমস্যা হয়েছে।');
+    } catch (err) {
+      console.error('ImgBB upload error:', err);
+      setStatusNotice(err instanceof Error ? err.message : 'ছবি আপলোড করতে সমস্যা হয়েছে।');
     } finally {
       setUploadingImage(false);
     }
