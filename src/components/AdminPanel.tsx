@@ -1,3 +1,4 @@
+import { uploadBase64ToImgbb } from '../firebase';
 import { User } from 'firebase/auth';
 import {
   addDoc,

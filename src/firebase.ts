@@ -49,7 +49,7 @@ try {
 export const db = dbInstance;
 export const auth = getAuth(app);
 
-async function uploadBase64ToImgbb(base64OrDataUrl: string): Promise<string> {
+export async function uploadBase64ToImgbb(base64OrDataUrl: string): Promise<string> {
   const apiKey = (import.meta as { env?: Record<string, string> }).env?.VITE_IMGBB_API_KEY;
   if (!apiKey) {
     throw new Error('VITE_IMGBB_API_KEY সেট করা নেই');
