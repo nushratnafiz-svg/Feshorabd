@@ -174,9 +174,158 @@ export const STARTER_VARIETIES: Variety[] = [
   { id: 'var-three-piece', name: 'থ্রি-পিস', sortOrder: 1 },
   { id: 'var-saree', name: 'শাড়ি', sortOrder: 2 },
   { id: 'var-kurti', name: 'কুর্তি ও টপস', sortOrder: 3 },
-  { id: 'var-bag', name: 'ব্যাগ ও অ্যাক্সেসরিজ', sortOrder: 4 },
-  { id: 'var-jewelry', name: 'গহনা ও চুড়ি', sortOrder: 5 },
+  { id: 'var-cosmetics-makeup', name: 'কসমেটিকস ও মেকআপ', sortOrder: 4 },
+  { id: 'var-lipstick-eye', name: 'লিপস্টিক ও আইশেড', sortOrder: 5 },
   { id: 'var-skincare', name: 'স্কিনকেয়ার ও কসমেটিক্স', sortOrder: 6 },
-  { id: 'var-lifestyle', name: 'পাঞ্জাবি ও গিফট', sortOrder: 7 },
-  { id: 'var-footwear', name: 'জুতা ও স্যান্ডেল', sortOrder: 8 },
+  { id: 'var-perfume', name: 'পারফিউম ও বডি মিস্ট', sortOrder: 7 },
+  { id: 'var-bag', name: 'ব্যাগ ও অ্যাক্সেসরিজ', sortOrder: 8 },
+  { id: 'var-jewelry', name: 'গহনা ও চুড়ি', sortOrder: 9 },
+  { id: 'var-lifestyle', name: 'পাঞ্জাবি ও গিফট', sortOrder: 10 },
+  { id: 'var-footwear', name: 'জুতা ও স্যান্ডেল', sortOrder: 11 },
 ];
+
+export const MULTICOLOR_SWATCH_GRADIENT =
+  'conic-gradient(from 0deg, #E5006D, #FF7A00, #FACC15, #10B981, #3B82F6, #8B5CF6, #E5006D)';
+
+export const MULTICOLOR_OPTION = { name: 'মাল্টিকালার', hex: 'multicolor' } as const;
+
+export const FASHION_COLOR_PRESETS = [
+  MULTICOLOR_OPTION,
+  { name: 'কালো', hex: '#111111' },
+  { name: 'সাদা', hex: '#FFFFFF' },
+  { name: 'লাল', hex: '#DC2626' },
+  { name: 'মেরুন', hex: '#7F1D1D' },
+  { name: 'রোজ ম্যাজেন্টা', hex: '#E5006D' },
+  { name: 'গোলাপি', hex: '#F472B6' },
+  { name: 'নীল', hex: '#2563EB' },
+  { name: 'নেভি ব্লু', hex: '#1E3A8A' },
+  { name: 'সবুজ', hex: '#15803D' },
+  { name: 'হলুদ', hex: '#EAB308' },
+  { name: 'বেগুনি', hex: '#7C3AED' },
+  { name: 'পেস্টেল পিচ', hex: '#FDBA74' },
+  { name: 'ক্রিম', hex: '#FEF3C7' },
+  { name: 'ছাই / অ্যাশ', hex: '#6B7280' },
+  { name: 'গোল্ডেন', hex: '#CA8A04' },
+] as const;
+
+export const COSMETICS_SHADE_PRESETS = [
+  { name: 'মাল্টি-শেড প্যালেট', hex: 'multicolor' },
+  { name: 'নিউড রোজ', hex: '#C87D87' },
+  { name: 'ভেলভেট রেড', hex: '#B91C1C' },
+  { name: 'রুবি রেড', hex: '#E11D48' },
+  { name: 'বেরি প্লাম', hex: '#881337' },
+  { name: 'মভ পিঙ্ক', hex: '#B76E79' },
+  { name: 'কোরাল পিচ', hex: '#FB7185' },
+  { name: 'রোজ গোল্ড', hex: '#D4A5A5' },
+  { name: 'টেরাকোটা', hex: '#C2410C' },
+  { name: 'চকোলেট ব্রাউন', hex: '#6D4C41' },
+  { name: 'শ্যাম্পেন গ্লো', hex: '#F3E5AB' },
+  { name: 'আইভরি বেস', hex: '#F5E6D3' },
+  { name: 'ওয়ার্ম বেজ', hex: '#D9B38C' },
+  { name: 'ডিপ ক্যারামেল', hex: '#A47148' },
+] as const;
+
+export type ColorFilterOption =
+  | 'all'
+  | 'multicolor'
+  | 'red_maroon'
+  | 'pink_rose'
+  | 'black'
+  | 'white_cream'
+  | 'blue'
+  | 'green'
+  | 'yellow_gold'
+  | 'purple'
+  | 'cosmetic_nude';
+
+export const COLOR_FILTER_LABELS: Record<ColorFilterOption, string> = {
+  all: 'সকল রঙ / শেড',
+  multicolor: 'মাল্টিকালার',
+  red_maroon: 'লাল / মেরুন',
+  pink_rose: 'গোলাপি / রোজ',
+  black: 'কালো',
+  white_cream: 'সাদা / ক্রিম',
+  blue: 'নীল / নেভি',
+  green: 'সবুজ',
+  yellow_gold: 'হলুদ / গোল্ডেন',
+  purple: 'বেগুনি / প্লাম',
+  cosmetic_nude: 'নিউড / ব্রাউন শেড',
+};
+
+export function isMulticolorValue(hex?: string, name?: string): boolean {
+  const h = (hex || '').trim().toLowerCase();
+  const n = (name || '').trim().toLowerCase();
+  return (
+    h === 'multicolor' ||
+    h.startsWith('multi') ||
+    n.includes('মাল্টি') ||
+    n.includes('বহু রঙ') ||
+    n.includes('multicolor') ||
+    n.includes('multi-color')
+  );
+}
+
+export function getColorSwatchStyle(hex?: string, name?: string): { background: string } {
+  if (isMulticolorValue(hex, name)) {
+    return { background: MULTICOLOR_SWATCH_GRADIENT };
+  }
+  return { background: hex && hex.trim() ? hex : '#111111' };
+}
+
+export function isCosmeticsVariety(variety?: string): boolean {
+  const v = (variety || '').trim().toLowerCase();
+  return [
+    'কসমেটিক',
+    'স্কিনকেয়ার',
+    'মেকআপ',
+    'লিপস্টিক',
+    'আইশেড',
+    'পারফিউম',
+    'বডি মিস্ট',
+    'বিউটি',
+    'সিরাম',
+    'ফাউন্ডেশন',
+    'cosmetic',
+    'makeup',
+    'skincare',
+    'lipstick',
+    'perfume',
+    'beauty',
+  ].some((kw) => v.includes(kw));
+}
+
+export function productHasMulticolor(
+  colors: Array<{ name: string; hex: string }>
+): boolean {
+  return (
+    colors.length >= 2 ||
+    colors.some((c) => isMulticolorValue(c.hex, c.name))
+  );
+}
+
+export function colorMatchesFilter(
+  colors: Array<{ name: string; hex: string }>,
+  filter: ColorFilterOption
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'multicolor') {
+    return productHasMulticolor(colors);
+  }
+  const keywordMap: Record<Exclude<ColorFilterOption, 'all' | 'multicolor'>, string[]> = {
+    red_maroon: ['লাল', 'মেরুন', 'রুবি', 'ভেলভেট', 'red', 'maroon', 'ruby', 'scarlet'],
+    pink_rose: ['গোলাপি', 'রোজ', 'পিঙ্ক', 'ম্যাজেন্টা', 'কোরাল', 'মভ', 'pink', 'rose', 'magenta'],
+    black: ['কালো', 'ব্ল্যাক', 'black', '#111111', '#000000'],
+    white_cream: ['সাদা', 'ক্রিম', 'আইভরি', 'শ্যাম্পেন', 'white', 'cream', 'ivory'],
+    blue: ['নীল', 'নেভি', 'আকাশি', 'blue', 'navy', 'teal'],
+    green: ['সবুজ', 'জলপাই', 'green', 'olive', 'emerald'],
+    yellow_gold: ['হলুদ', 'গোল্ড', 'সোনালি', 'মাস্টার্ড', 'yellow', 'gold'],
+    purple: ['বেগুনি', 'প্লাম', 'ভায়োলেট', 'ল্যাভেন্ডার', 'purple', 'plum', 'berry'],
+    cosmetic_nude: ['নিউড', 'ব্রাউন', 'টেরাকোটা', 'ক্যারামেল', 'বেজ', 'nude', 'brown', 'beige'],
+  };
+  const keys = keywordMap[filter];
+  return colors.some((c) => {
+    const combined = `${c.name} ${c.hex}`.toLowerCase();
+    return keys.some((k) => combined.includes(k));
+  });
+}
+

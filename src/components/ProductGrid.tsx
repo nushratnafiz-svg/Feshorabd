@@ -1,5 +1,13 @@
 import { Search, ShoppingBag, Star, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import {
+  COLOR_FILTER_LABELS,
+  ColorFilterOption,
+  colorMatchesFilter,
+  getColorSwatchStyle,
+  isCosmeticsVariety,
+  productHasMulticolor,
+} from '../data/starterCatalog';
 import { Product, ProductColor, Review, SortOption, Variety } from '../types';
 
 interface ProductGridProps {
@@ -34,6 +42,7 @@ export function ProductGrid({
   onDirectBuy,
 }: ProductGridProps) {
   const [priceRange, setPriceRange] = useState<PriceRangeFilter>('all');
+  const [colorFilter, setColorFilter] = useState<ColorFilterOption>('all');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [cardColorChoice, setCardColorChoice] = useState<Record<string, number>>({});
 
@@ -53,6 +62,7 @@ export function ProductGrid({
     const list = products.filter((p) => {
       if (selectedVariety !== 'সবগুলো' && p.variety !== selectedVariety) return false;
       if (inStockOnly && !p.inStock) return false;
+      if (colorFilter !== 'all' && !colorMatchesFilter(p.colors, colorFilter)) return false;
       if (priceRange === 'under_1500' && p.price >= 1500) return false;
       if (priceRange === '1500_3000' && (p.price < 1500 || p.price > 3000)) return false;
       if (priceRange === 'above_3000' && p.price <= 3000) return false;
@@ -60,7 +70,8 @@ export function ProductGrid({
       return (
         p.name.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
-        p.variety.toLowerCase().includes(q)
+        p.variety.toLowerCase().includes(q) ||
+        p.colors.some((c) => c.name.toLowerCase().includes(q))
       );
     });
 
@@ -71,7 +82,7 @@ export function ProductGrid({
       sorted.sort((a, b) => b.price - a.price);
     }
     return sorted;
-  }, [products, searchQuery, selectedVariety, sortBy, priceRange, inStockOnly]);
+  }, [products, searchQuery, selectedVariety, sortBy, priceRange, colorFilter, inStockOnly]);
 
   return (
     <section id="catalog-section" className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14">
@@ -109,6 +120,19 @@ export function ProductGrid({
             <option value="under_1500">৳ ১,৫০০-এর নিচে</option>
             <option value="1500_3000">৳ ১,৫০০ – ৳ ৩,০০০</option>
             <option value="above_3000">৳ ৩,০০০-এর উপরে</option>
+          </select>
+
+          <select
+            value={colorFilter}
+            onChange={(e) => setColorFilter(e.target.value as ColorFilterOption)}
+            aria-label="রঙ বা শেড অনুযায়ী খুঁজুন"
+            className="px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg text-[#111111] focus:outline-none focus:border-[#E5006D]"
+          >
+            {(Object.keys(COLOR_FILTER_LABELS) as ColorFilterOption[]).map((key) => (
+              <option key={key} value={key}>
+                {COLOR_FILTER_LABELS[key]}
+              </option>
+            ))}
           </select>
 
           <select
@@ -189,6 +213,7 @@ export function ProductGrid({
               onSearchChange('');
               onVarietyChange('সবগুলো');
               setPriceRange('all');
+              setColorFilter('all');
               setInStockOnly(false);
             }}
             className="px-4 py-2 text-sm font-medium bg-[#111111] text-white rounded-lg hover:bg-[#E5006D] transition-colors cursor-pointer"
@@ -268,14 +293,14 @@ export function ProductGrid({
                       </h3>
                     </button>
 
-                    {/* Interactive Color Swatch Preview */}
-                    <div className="flex items-center gap-1.5 mt-2.5">
-                      {product.colors.slice(0, 5).map((color, idx) => (
+                    {/* Interactive Color / Shade Swatch Preview */}
+                    <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                      {product.colors.slice(0, 6).map((color, idx) => (
                         <button
                           key={`${color.name}-${idx}`}
                           type="button"
                           title={color.name}
-                          aria-label={`রঙ ${color.name}`}
+                          aria-label={`${isCosmeticsVariety(product.variety) ? 'শেড' : 'রঙ'} ${color.name}`}
                           onClick={() =>
                             setCardColorChoice((prev) => ({ ...prev, [product.id]: idx }))
                           }
@@ -284,12 +309,26 @@ export function ProductGrid({
                               ? 'border-[#E5006D] ring-2 ring-[#E5006D]/30 scale-110'
                               : 'border-black/15'
                           }`}
-                          style={{ backgroundColor: color.hex }}
+                          style={getColorSwatchStyle(color.hex, color.name)}
                         />
                       ))}
-                      <span className="text-xs text-[#52525B] ml-1 truncate">
+                      {product.colors.length > 6 && (
+                        <span className="text-[11px] font-semibold text-[#52525B] tabular-nums">
+                          +{(product.colors.length - 6).toLocaleString('bn-BD')}
+                        </span>
+                      )}
+                      <span className="text-xs text-[#52525B] ml-0.5 truncate max-w-[140px]">
                         {selectedColor.name}
                       </span>
+                      {productHasMulticolor(product.colors) && (
+                        <span className="text-[10px] font-semibold text-[#E5006D] bg-[#FDF2F7] px-1.5 py-0.5 rounded ml-auto tabular-nums">
+                          {product.colors.length >= 2
+                            ? `${product.colors.length.toLocaleString('bn-BD')} ${
+                                isCosmeticsVariety(product.variety) ? 'শেড' : 'রঙ'
+                              }`
+                            : 'মাল্টিকালার'}
+                        </span>
+                      )}
                     </div>
                   </div>
 

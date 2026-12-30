@@ -10,7 +10,7 @@
         "price": { "type": "number" },
         "variety": { "type": "string", "minLength": 1, "maxLength": 60 },
         "images": { "type": "array", "description": "Up to 6 product image URLs" },
-        "colors": { "type": "array", "description": "Up to 10 color option objects { name, hex }" },
+        "colors": { "type": "array", "description": "Up to 20 color or shade option objects { name, hex } (hex may be 'multicolor')" },
         "isFeatured": { "type": "boolean" },
         "isNew": { "type": "boolean" },
         "inStock": { "type": "boolean" },

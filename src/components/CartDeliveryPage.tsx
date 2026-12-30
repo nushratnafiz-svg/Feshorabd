@@ -23,6 +23,8 @@ import {
   DEFAULT_MFS_NUMBER,
   DEFAULT_WHATSAPP_NUMBER,
   formatWhatsAppHref,
+  getColorSwatchStyle,
+  isCosmeticsVariety,
   MFS_ACCOUNT_TYPE_LABELS,
 } from '../data/starterCatalog';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -221,10 +223,16 @@ export function CartDeliveryPage({
 
                     <div className="flex items-center gap-1.5 mt-1 text-xs text-[#52525B]">
                       <span
-                        className="w-3 h-3 rounded-full border border-black/15"
-                        style={{ backgroundColor: item.selectedColor.hex }}
+                        className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                        style={getColorSwatchStyle(
+                          item.selectedColor.hex,
+                          item.selectedColor.name
+                        )}
                       />
-                      <span>রঙ: {item.selectedColor.name}</span>
+                      <span>
+                        {isCosmeticsVariety(item.product.variety) ? 'শেড' : 'রঙ'}:{' '}
+                        {item.selectedColor.name}
+                      </span>
                     </div>
 
                     <div className="flex items-center justify-between mt-3">

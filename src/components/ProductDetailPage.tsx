@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { getColorSwatchStyle, isCosmeticsVariety } from '../data/starterCatalog';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { Product, ProductColor, Review, ShopSettings } from '../types';
 
@@ -372,11 +373,19 @@ export function ProductDetailPage({
               {product.description}
             </p>
 
-            {/* Color Selection */}
+            {/* Color / Cosmetics Shade Selection */}
             <div className="pt-4 border-t border-[#EAECEF]">
               <p className="text-xs font-semibold text-[#111111] mb-2.5">
-                পছন্দের রঙ নির্বাচন করুন:{' '}
+                {isCosmeticsVariety(product.variety)
+                  ? 'পছন্দের শেড / রঙ নির্বাচন করুন:'
+                  : 'পছন্দের রঙ নির্বাচন করুন:'}{' '}
                 <span className="text-[#E5006D]">{selectedColor.name}</span>
+                {colors.length > 1 && (
+                  <span className="text-[#52525B] font-normal ml-1.5 tabular-nums">
+                    ({colors.length.toLocaleString('bn-BD')}টি{' '}
+                    {isCosmeticsVariety(product.variety) ? 'শেড' : 'রঙ'})
+                  </span>
+                )}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 {colors.map((color, idx) => {
@@ -394,7 +403,7 @@ export function ProductDetailPage({
                     >
                       <span
                         className="w-4 h-4 rounded-full border border-black/15 shrink-0"
-                        style={{ backgroundColor: color.hex }}
+                        style={getColorSwatchStyle(color.hex, color.name)}
                       />
                       <span>{color.name}</span>
                       {active && <Check className="w-3.5 h-3.5 text-[#E5006D]" />}
@@ -402,6 +411,11 @@ export function ProductDetailPage({
                   );
                 })}
               </div>
+              {colors.length > 1 && (
+                <p className="text-[11px] text-[#52525B] mt-2">
+                  একাধিক {isCosmeticsVariety(product.variety) ? 'শেড' : 'রঙ'} নিতে চাইলে একেকটি নির্বাচন করে কার্টে যোগ করুন।
+                </p>
+              )}
             </div>
 
             {/* Quantity Stepper */}

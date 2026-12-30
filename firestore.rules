@@ -49,7 +49,7 @@ service cloud.firestore {
         data.variety is string && data.variety.size() >= 1 && data.variety.size() <= 60 &&
         data.images is list && data.images.size() >= 1 && data.images.size() <= 6 &&
         data.images[0] is string && data.images[0].size() >= 1 && data.images[0].size() <= 1200 &&
-        data.colors is list && data.colors.size() >= 1 && data.colors.size() <= 10 &&
+        data.colors is list && data.colors.size() >= 1 && data.colors.size() <= 20 &&
         data.colors[0] is map &&
         data.isFeatured is bool &&
         data.isNew is bool &&

@@ -14,10 +14,14 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   Copy,
+  CopyPlus,
   ExternalLink,
+  Eye,
   FolderOpen,
   KeyRound,
   LayoutDashboard,
@@ -36,6 +40,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Star,
   Store,
   Trash2,
   Truck,
@@ -47,13 +52,19 @@ import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 're
 import {
   ADMIN_EMAILS,
   buildOrderWhatsAppHref,
+  COSMETICS_SHADE_PRESETS,
   DEFAULT_MFS_NUMBER,
   DEFAULT_WHATSAPP_NUMBER,
   DELIVERY_ZONE_LABELS,
+  FASHION_COLOR_PRESETS,
   FESHORA_LOGO_URL,
+  getColorSwatchStyle,
   isAdminEmail,
+  isCosmeticsVariety,
   MFS_ACCOUNT_TYPE_LABELS,
+  MULTICOLOR_OPTION,
   ORDER_NOTIFICATION_EMAIL,
+  productHasMulticolor,
   STARTER_VARIETIES,
 } from '../data/starterCatalog';
 import {
@@ -169,6 +180,12 @@ export function AdminPanel({
 
   // Product filter + editor state
   const [productSearch, setProductSearch] = useState('');
+  const [productCategoryFilter, setProductCategoryFilter] = useState('all');
+  const [productStockFilter, setProductStockFilter] = useState<'all' | 'in_stock' | 'out_of_stock'>(
+    'all'
+  );
+  const [togglingStockId, setTogglingStockId] = useState<string | null>(null);
+  const productListRef = useRef<HTMLDivElement | null>(null);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [prodName, setProdName] = useState('');
   const [prodPrice, setProdPrice] = useState('');
@@ -182,6 +199,7 @@ export function AdminPanel({
   ]);
   const [newColorName, setNewColorName] = useState('');
   const [newColorHex, setNewColorHex] = useState('#111111');
+  const [colorPaletteTab, setColorPaletteTab] = useState<'fashion' | 'cosmetics'>('fashion');
   const [prodIsNew, setProdIsNew] = useState(true);
   const [prodIsFeatured, setProdIsFeatured] = useState(true);
   const [prodInStock, setProdInStock] = useState(true);
@@ -388,20 +406,62 @@ export function AdminPanel({
     [orders]
   );
 
+  useEffect(() => {
+    if (!statusNotice) return;
+    if (statusNotice.includes('মুছে ফেলা হচ্ছে')) return;
+    const isOrderAlert = statusNotice.startsWith('নতুন অর্ডার এসেছে');
+    const timer = window.setTimeout(() => {
+      setStatusNotice(null);
+    }, isOrderAlert ? 8000 : 4500);
+    return () => window.clearTimeout(timer);
+  }, [statusNotice]);
+
   const submittedPaymentsCount = useMemo(
     () => orders.filter((o) => o.paymentStatus === 'submitted').length,
     [orders]
   );
 
+  const inStockCount = useMemo(
+    () => products.filter((p) => p.inStock).length,
+    [products]
+  );
+
+  const outOfStockCount = useMemo(
+    () => products.filter((p) => !p.inStock).length,
+    [products]
+  );
+
+  const newProductsCount = useMemo(
+    () => products.filter((p) => p.isNew).length,
+    [products]
+  );
+
+  const availableVarietyNames = useMemo(() => {
+    const names =
+      varieties.length > 0
+        ? varieties.map((v) => v.name)
+        : STARTER_VARIETIES.map((v) => v.name);
+    const set = new Set(names);
+    if (prodVariety.trim()) set.add(prodVariety.trim());
+    return Array.from(set);
+  }, [varieties, prodVariety]);
+
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      if (productCategoryFilter !== 'all' && p.variety !== productCategoryFilter) {
+        return false;
+      }
+      if (productStockFilter === 'in_stock' && !p.inStock) return false;
+      if (productStockFilter === 'out_of_stock' && p.inStock) return false;
+      if (!q) return true;
+      return (
         p.name.toLowerCase().includes(q) ||
-        p.variety.toLowerCase().includes(q)
-    );
-  }, [products, productSearch]);
+        p.variety.toLowerCase().includes(q) ||
+        (p.adTagline || '').toLowerCase().includes(q)
+      );
+    });
+  }, [products, productSearch, productCategoryFilter, productStockFilter]);
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
@@ -725,6 +785,40 @@ export function AdminPanel({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const duplicateProduct = (product: Product) => {
+    setEditingProductId(null);
+    setProdName(`${product.name} (কপি)`);
+    setProdPrice(String(product.price));
+    setProdVariety(product.variety);
+    setProdDesc(product.description);
+    setProdTagline(product.adTagline || '');
+    setProdImages([...product.images]);
+    setProdColors(product.colors.map((c) => ({ ...c })));
+    setProdIsNew(true);
+    setProdIsFeatured(product.isFeatured);
+    setProdInStock(product.inStock);
+    setStatusNotice('পণ্যের তথ্য কপি করা হয়েছে। প্রয়োজনমতো পরিবর্তন করে প্রকাশ করুন।');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleToggleProductStock = async (product: Product) => {
+    setTogglingStockId(product.id);
+    try {
+      const nextStock = !product.inStock;
+      await updateDoc(doc(db, 'products', product.id), { inStock: nextStock });
+      await onRefreshCatalog();
+      setStatusNotice(
+        nextStock
+          ? `"${product.name}" স্টকে চালু করা হয়েছে।`
+          : `"${product.name}" স্টক শেষ হিসেবে চিহ্নিত হয়েছে।`
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, 'products');
+    } finally {
+      setTogglingStockId(null);
+    }
+  };
+
   const handleSaveProduct = async (e: FormEvent) => {
     e.preventDefault();
     const numericPrice = Number(prodPrice);
@@ -750,7 +844,7 @@ export function AdminPanel({
         price: numericPrice,
         variety: prodVariety.trim().slice(0, 60),
         images: prodImages.slice(0, 6),
-        colors: prodColors.slice(0, 10),
+        colors: prodColors.slice(0, 20),
         isFeatured: prodIsFeatured,
         isNew: prodIsNew,
         inStock: prodInStock,
@@ -1163,12 +1257,12 @@ export function AdminPanel({
       </header>
 
       {/* Main Dedicated Admin Workspace */}
-      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Navigation Rail (Desktop Sidebar / Mobile Scrollable Tabs) */}
-        <aside className="lg:col-span-3 lg:sticky lg:top-20 bg-white border border-[#EAECEF] rounded-2xl p-2 sm:p-3">
+      <div className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+        {/* Left Navigation Rail (Desktop Sidebar / Responsive Wrapped Bar with Zero Scrollbar) */}
+        <aside className="lg:col-span-3 lg:sticky lg:top-20 bg-white border border-[#EAECEF] rounded-2xl p-2 sm:p-2.5">
           <nav
             aria-label="অ্যাডমিন নেভিগেশন"
-            className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0"
+            className="flex flex-wrap lg:flex-col gap-1.5"
           >
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -1178,15 +1272,15 @@ export function AdminPanel({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`flex items-center justify-between gap-2 px-2.5 sm:px-3.5 py-2 lg:py-2.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#111111] text-white'
                       : 'text-[#52525B] hover:bg-[#F8F8FA] hover:text-[#111111]'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex items-center gap-1.5 sm:gap-2.5">
                     <Icon
-                      className={`w-4 h-4 ${
+                      className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
                         active ? 'text-[#E5006D]' : 'text-[#52525B]'
                       }`}
                     />
@@ -1194,7 +1288,7 @@ export function AdminPanel({
                   </span>
                   {typeof item.badge === 'number' && item.badge > 0 && (
                     <span
-                      className={`px-2 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
+                      className={`px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-bold rounded-full tabular-nums ${
                         item.badgeGreen
                           ? 'bg-[#25D366] text-white'
                           : active
@@ -1212,19 +1306,56 @@ export function AdminPanel({
         </aside>
 
         {/* Right Workspace Content */}
-        <div className="lg:col-span-9 space-y-6 min-w-0">
-          {statusNotice && (
-            <div className="p-3.5 rounded-xl bg-[#FDF2F7] border border-[#E5006D]/25 text-sm text-[#111111] flex items-center justify-between gap-3">
-              <span>{statusNotice}</span>
-              <button
-                type="button"
-                onClick={() => setStatusNotice(null)}
-                className="text-xs font-semibold text-[#E5006D] cursor-pointer"
+        <div className="lg:col-span-9 space-y-5 sm:space-y-6 min-w-0">
+          {statusNotice && (() => {
+            const isError =
+              statusNotice.includes('ব্যর্থ') ||
+              statusNotice.includes('সমস্যা') ||
+              statusNotice.includes('যায়নি') ||
+              statusNotice.includes('অনুগ্রহ করে') ||
+              statusNotice.includes('অন্তত') ||
+              statusNotice.includes('প্রয়োজন');
+            const isOrderAlert = statusNotice.startsWith('নতুন অর্ডার এসেছে');
+            return (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between gap-3 ${
+                  isError
+                    ? 'bg-red-50 border-red-200 text-red-900'
+                    : isOrderAlert
+                    ? 'bg-[#FDF2F7] border-[#E5006D]/30 text-[#111111]'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                }`}
               >
-                বন্ধ
-              </button>
-            </div>
-          )}
+                <span className="flex items-center gap-2 min-w-0 font-medium">
+                  {isError ? (
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                  ) : isOrderAlert ? (
+                    <ShoppingBag className="w-4 h-4 text-[#E5006D] shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  )}
+                  <span className="truncate">{statusNotice}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStatusNotice(null)}
+                  aria-label="বার্তা বন্ধ করুন"
+                  className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 cursor-pointer ${
+                    isError
+                      ? 'text-red-700 hover:text-red-900'
+                      : isOrderAlert
+                      ? 'text-[#E5006D]'
+                      : 'text-emerald-700 hover:text-emerald-900'
+                  }`}
+                >
+                  <span>বন্ধ</span>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })()}
 
           {/* TAB 0: OVERVIEW */}
           {activeTab === 'overview' && (
@@ -1234,12 +1365,12 @@ export function AdminPanel({
                   শপ সারসংক্ষেপ
                 </h1>
                 <p className="text-xs text-[#52525B] mt-0.5">
-                  এক নজরে আপনার পণ্যের স্টক, অর্ডার ও ক্রেতাদের মেসেজ পরিচালনা করুন
+                  এক নজরে আপনার পণ্যের স্টক, অর্ডার, পেমেন্ট যাচাই ও ক্রেতাদের মেসেজ পরিচালনা করুন
                 </p>
               </div>
 
               {/* KPI Grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
                 <button
                   type="button"
                   onClick={() => setActiveTab('products')}
@@ -1249,14 +1380,18 @@ export function AdminPanel({
                   <p className="font-display text-2xl font-bold text-[#111111] mt-1 tabular-nums">
                     {products.length.toLocaleString('bn-BD')}
                   </p>
-                  <p className="text-[11px] text-[#E5006D] mt-1 font-medium">
-                    পণ্য যোগ / এডিট →
+                  <p className="text-[11px] text-[#52525B] mt-1 tabular-nums">
+                    স্টকে {inStockCount.toLocaleString('bn-BD')} · শেষ {outOfStockCount.toLocaleString('bn-BD')}
                   </p>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('orders')}
+                  onClick={() => {
+                    setOrderStatusFilter('all');
+                    setPaymentFilter('all');
+                    setActiveTab('orders');
+                  }}
                   className="text-left p-4 bg-white border border-[#EAECEF] rounded-2xl hover:border-[#E5006D] transition-colors cursor-pointer"
                 >
                   <p className="text-xs text-[#52525B]">অপেক্ষমান অর্ডার</p>
@@ -1265,6 +1400,24 @@ export function AdminPanel({
                   </p>
                   <p className="text-[11px] text-[#52525B] mt-1">
                     মোট {orders.length.toLocaleString('bn-BD')}টি অর্ডার
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrderStatusFilter('all');
+                    setPaymentFilter('submitted');
+                    setActiveTab('orders');
+                  }}
+                  className="text-left p-4 bg-white border border-[#EAECEF] rounded-2xl hover:border-blue-500 transition-colors cursor-pointer"
+                >
+                  <p className="text-xs text-[#52525B]">TrxID রিভিউ বাকি</p>
+                  <p className="font-display text-2xl font-bold text-blue-600 mt-1 tabular-nums">
+                    {submittedPaymentsCount.toLocaleString('bn-BD')}
+                  </p>
+                  <p className="text-[11px] text-blue-600 mt-1 font-medium">
+                    পেমেন্ট যাচাই করুন →
                   </p>
                 </button>
 
@@ -1282,7 +1435,7 @@ export function AdminPanel({
                   </p>
                 </button>
 
-                <div className="p-4 bg-white border border-[#EAECEF] rounded-2xl">
+                <div className="p-4 bg-white border border-[#EAECEF] rounded-2xl col-span-2 md:col-span-1">
                   <p className="text-xs text-[#52525B]">মোট অর্ডার মূল্য</p>
                   <p className="font-display text-2xl font-bold text-[#111111] mt-1 tabular-nums">
                     ৳ {totalSalesAmount.toLocaleString('bn-BD')}
@@ -1385,388 +1538,849 @@ export function AdminPanel({
 
           {/* TAB 1: PRODUCTS */}
           {activeTab === 'products' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-              {/* Add/Edit Product Form */}
-              <form
-                onSubmit={handleSaveProduct}
-                className={`xl:col-span-5 bg-white rounded-2xl p-5 space-y-4 border transition-colors ${
-                  editingProductId
-                    ? 'border-[#E5006D] ring-2 ring-[#E5006D]/15'
-                    : 'border-[#EAECEF]'
-                }`}
-              >
-                <div className="flex items-center justify-between pb-2 border-b border-[#EAECEF]">
-                  <h2 className="font-display text-lg font-bold text-[#111111]">
-                    {editingProductId ? 'পণ্য এডিট করুন' : 'নতুন পণ্য যোগ করুন'}
-                  </h2>
-                  {editingProductId && (
-                    <button
-                      type="button"
-                      onClick={resetProductForm}
-                      className="text-xs text-[#E5006D] font-medium cursor-pointer"
-                    >
-                      বাতিল
-                    </button>
-                  )}
-                </div>
+            <div className="space-y-4">
+              {/* Top Product Summary Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProductStockFilter('all');
+                    productListRef.current?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="text-left p-3.5 bg-white border border-[#EAECEF] rounded-2xl hover:border-[#E5006D] transition-colors cursor-pointer"
+                >
+                  <p className="text-[11px] text-[#52525B]">মোট পণ্য</p>
+                  <p className="font-display text-xl font-bold text-[#111111] tabular-nums mt-0.5">
+                    {products.length.toLocaleString('bn-BD')}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProductStockFilter('in_stock');
+                    productListRef.current?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="text-left p-3.5 bg-white border border-[#EAECEF] rounded-2xl hover:border-emerald-500 transition-colors cursor-pointer"
+                >
+                  <p className="text-[11px] text-[#52525B]">স্টকে আছে</p>
+                  <p className="font-display text-xl font-bold text-emerald-600 tabular-nums mt-0.5">
+                    {inStockCount.toLocaleString('bn-BD')}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProductStockFilter('out_of_stock');
+                    productListRef.current?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="text-left p-3.5 bg-white border border-[#EAECEF] rounded-2xl hover:border-amber-500 transition-colors cursor-pointer"
+                >
+                  <p className="text-[11px] text-[#52525B]">স্টক শেষ</p>
+                  <p className="font-display text-xl font-bold text-amber-600 tabular-nums mt-0.5">
+                    {outOfStockCount.toLocaleString('bn-BD')}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => productListRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                  className="text-left p-3.5 bg-white border border-[#EAECEF] rounded-2xl hover:border-[#111111] transition-colors cursor-pointer"
+                >
+                  <p className="text-[11px] text-[#52525B]">নতুন পণ্য</p>
+                  <p className="font-display text-xl font-bold text-[#E5006D] tabular-nums mt-0.5">
+                    {newProductsCount.toLocaleString('bn-BD')}
+                  </p>
+                </button>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#111111] mb-1">
-                    পণ্যের নাম *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={prodName}
-                    onChange={(e) => setProdName(e.target.value)}
-                    placeholder="যেমন: রোজ ম্যাজেন্টা জামদানি শাড়ি"
-                    className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:bg-white focus:border-[#E5006D]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#111111] mb-1">
-                      দাম (৳) *
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      value={prodPrice}
-                      onChange={(e) => setProdPrice(e.target.value)}
-                      placeholder="2500"
-                      className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg tabular-nums focus:outline-none focus:bg-white focus:border-[#E5006D]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-[#111111] mb-1">
-                      ক্যাটাগরি / ভ্যারাইটি *
-                    </label>
-                    <select
-                      value={prodVariety}
-                      onChange={(e) => setProdVariety(e.target.value)}
-                      className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:bg-white focus:border-[#E5006D]"
-                    >
-                      {varieties.map((v) => (
-                        <option key={v.id} value={v.name}>
-                          {v.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#111111] mb-1">
-                    বিজ্ঞাপন ট্যাগলাইন (ঐচ্ছিক)
-                  </label>
-                  <input
-                    type="text"
-                    value={prodTagline}
-                    onChange={(e) => setProdTagline(e.target.value)}
-                    placeholder="যেমন: সীমিত স্টক / ঈদ কালেকশন"
-                    className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:bg-white focus:border-[#E5006D]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#111111] mb-1">
-                    পণ্যের বিবরণ *
-                  </label>
-                  <textarea
-                    required
-                    rows={3}
-                    value={prodDesc}
-                    onChange={(e) => setProdDesc(e.target.value)}
-                    placeholder="কাপড়, সাইজ, ডিজাইন ও মান সম্পর্কে লিখুন..."
-                    className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:bg-white focus:border-[#E5006D]"
-                  />
-                </div>
-
-                {/* Photos Upload / Drive / URL */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-[#111111]">
-                    পণ্যের ছবি (সর্বোচ্চ ৬টি) *
-                  </label>
-
-                  <div className="flex flex-wrap gap-2">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#F8F8FA] border border-[#EAECEF] rounded-lg hover:border-[#E5006D] cursor-pointer">
-                      <Upload className="w-3.5 h-3.5 text-[#E5006D]" />
-                      <span>{uploadingImage ? 'আপলোড হচ্ছে...' : 'ছবি আপলোড'}</span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        multiple
-                        className="hidden"
-                        disabled={uploadingImage}
-                        onChange={async (e: ChangeEvent<HTMLInputElement>) => {
-                          const files = Array.from(e.target.files || []).slice(0, 6);
-                          for (const file of files) {
-                            await uploadLocalFile(file, (url) =>
-                              setProdImages((prev) => [...prev, url].slice(0, 6))
-                            );
-                          }
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-
-                    {accessToken && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Add/Edit Product Form */}
+                <form
+                  onSubmit={handleSaveProduct}
+                  className={`lg:col-span-6 bg-white rounded-2xl p-4 sm:p-5 space-y-4 border transition-colors ${
+                    editingProductId
+                      ? 'border-[#E5006D] ring-2 ring-[#E5006D]/15'
+                      : 'border-[#EAECEF]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#EAECEF]">
+                    <div>
+                      <h2 className="font-display text-lg font-bold text-[#111111]">
+                        {editingProductId ? 'পণ্য এডিট করুন' : 'নতুন পণ্য যোগ করুন'}
+                      </h2>
+                      <p className="text-[11px] text-[#52525B]">
+                        তথ্য পূরণ করে সরাসরি শপে প্রকাশ করুন
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => void openDrivePicker('product')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#F8F8FA] border border-[#EAECEF] rounded-lg hover:border-[#E5006D] cursor-pointer"
+                        onClick={() =>
+                          productListRef.current?.scrollIntoView({ behavior: 'smooth' })
+                        }
+                        className="lg:hidden px-2.5 py-1 text-xs font-medium bg-[#F8F8FA] border border-[#EAECEF] rounded-lg text-[#111111] cursor-pointer"
                       >
-                        <FolderOpen className="w-3.5 h-3.5 text-[#E5006D]" />
-                        <span>Google Drive</span>
+                        তালিকা ({products.length.toLocaleString('bn-BD')})
                       </button>
-                    )}
-                  </div>
-
-                  <div className="flex gap-2">
-                    <input
-                      type="url"
-                      value={imageUrlInput}
-                      onChange={(e) => setImageUrlInput(e.target.value)}
-                      placeholder="অথবা ছবির লিংক পেস্ট করুন..."
-                      className="flex-1 px-3 py-2 text-xs bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:border-[#E5006D]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const url = imageUrlInput.trim();
-                        if (url) {
-                          setProdImages((prev) => [...prev, url].slice(0, 6));
-                          setImageUrlInput('');
-                        }
-                      }}
-                      className="px-3 py-2 text-xs font-medium bg-[#111111] text-white rounded-lg cursor-pointer"
-                    >
-                      যোগ
-                    </button>
-                  </div>
-
-                  {prodImages.length > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {prodImages.map((img, idx) => (
-                        <div
-                          key={`${img}-${idx}`}
-                          className="relative w-14 h-14 rounded-lg overflow-hidden border border-[#EAECEF] bg-white"
-                        >
-                          <img
-                            src={img}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setProdImages((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            aria-label="ছবি সরান"
-                            className="absolute top-0.5 right-0.5 bg-black/70 text-white rounded-full w-4 h-4 text-[10px] flex items-center justify-center cursor-pointer"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Product Colors */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-[#111111]">
-                    রঙের অপশন (ক্রেতা বাছাই করবেন) *
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={newColorHex}
-                      onChange={(e) => setNewColorHex(e.target.value)}
-                      className="w-9 h-9 p-0.5 border border-[#EAECEF] rounded-lg bg-white cursor-pointer"
-                    />
-                    <input
-                      type="text"
-                      value={newColorName}
-                      onChange={(e) => setNewColorName(e.target.value)}
-                      placeholder="রঙের নাম (যেমন: মেরুন)"
-                      className="flex-1 px-3 py-2 text-xs bg-[#F8F8FA] border border-[#EAECEF] rounded-lg"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (newColorName.trim()) {
-                          setProdColors((prev) =>
-                            [...prev, { name: newColorName.trim(), hex: newColorHex }].slice(
-                              0,
-                              10
-                            )
-                          );
-                          setNewColorName('');
-                        }
-                      }}
-                      className="px-3 py-2 text-xs font-medium bg-[#111111] text-white rounded-lg cursor-pointer"
-                    >
-                      রঙ যোগ
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {prodColors.map((c, idx) => (
-                      <span
-                        key={`${c.name}-${idx}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-[#F8F8FA] border border-[#EAECEF] rounded-md"
-                      >
-                        <span
-                          className="w-3 h-3 rounded-full border border-black/15"
-                          style={{ backgroundColor: c.hex }}
-                        />
-                        <span>{c.name}</span>
+                      {editingProductId && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setProdColors((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="text-[#52525B] hover:text-red-600 cursor-pointer"
+                          onClick={resetProductForm}
+                          className="text-xs text-[#E5006D] font-semibold cursor-pointer"
                         >
-                          ×
+                          বাতিল
                         </button>
-                      </span>
-                    ))}
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex flex-wrap gap-4 text-xs font-medium text-[#111111] pt-1">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={prodIsNew}
-                      onChange={(e) => setProdIsNew(e.target.checked)}
-                    />
-                    <span>নতুন পণ্য</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={prodIsFeatured}
-                      onChange={(e) => setProdIsFeatured(e.target.checked)}
-                    />
-                    <span>শীর্ষ বিজ্ঞাপনে দেখান</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={prodInStock}
-                      onChange={(e) => setProdInStock(e.target.checked)}
-                    />
-                    <span>স্টকে আছে</span>
-                  </label>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={savingProduct}
-                  className="w-full py-3 text-sm font-semibold bg-[#E5006D] text-white rounded-lg hover:bg-[#C2005B] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  {savingProduct
-                    ? 'সংরক্ষণ হচ্ছে...'
-                    : editingProductId
-                    ? 'পণ্য আপডেট করুন'
-                    : 'পণ্য প্রকাশ করুন'}
-                </button>
-              </form>
-
-              {/* Existing Products List */}
-              <div className="xl:col-span-7 bg-white border border-[#EAECEF] rounded-2xl p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <h2 className="font-display text-lg font-bold text-[#111111]">
-                    বর্তমান পণ্য তালিকা ({filteredProducts.length.toLocaleString('bn-BD')})
-                  </h2>
-                  <div className="relative sm:w-64">
-                    <Search className="w-4 h-4 text-[#52525B] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <div>
+                    <label className="block text-xs font-semibold text-[#111111] mb-1">
+                      পণ্যের নাম *
+                    </label>
                     <input
                       type="text"
-                      value={productSearch}
-                      onChange={(e) => setProductSearch(e.target.value)}
-                      placeholder="পণ্যের নাম খুঁজুন..."
-                      className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:border-[#E5006D]"
+                      required
+                      value={prodName}
+                      onChange={(e) => setProdName(e.target.value)}
+                      placeholder="যেমন: রোজ ম্যাজেন্টা জামদানি শাড়ি"
+                      className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:bg-white focus:border-[#E5006D]"
                     />
                   </div>
-                </div>
 
-                <div className="space-y-2.5 max-h-[680px] overflow-y-auto pr-1">
-                  {filteredProducts.length === 0 ? (
-                    <div className="p-8 text-center rounded-xl bg-[#F8F8FA] border border-[#EAECEF] text-sm text-[#52525B]">
-                      এখনো কোনো পণ্য নেই। বাম পাশের ফর্ম থেকে নতুন পণ্য যোগ করুন।
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">
+                        দাম (৳) *
+                      </label>
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        value={prodPrice}
+                        onChange={(e) => setProdPrice(e.target.value)}
+                        placeholder="2500"
+                        className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg tabular-nums focus:outline-none focus:bg-white focus:border-[#E5006D]"
+                      />
                     </div>
-                  ) : (
-                    filteredProducts.map((product) => (
-                      <div
-                        key={product.id}
-                        className="flex items-center justify-between gap-4 p-3 bg-[#F8F8FA] border border-[#EAECEF] rounded-xl"
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-[#111111]">
+                          ক্যাটাগরি / ভ্যারাইটি *
+                        </label>
+                        {varieties.length === 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('varieties_ads')}
+                            className="text-[10px] font-semibold text-[#E5006D] hover:underline cursor-pointer"
+                          >
+                            + যোগ করুন
+                          </button>
+                        )}
+                      </div>
+                      <select
+                        value={prodVariety}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setProdVariety(next);
+                          if (isCosmeticsVariety(next)) {
+                            setColorPaletteTab('cosmetics');
+                          }
+                        }}
+                        className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:bg-white focus:border-[#E5006D]"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-16 h-14 rounded-lg overflow-hidden bg-white border border-[#EAECEF] shrink-0">
-                            {product.images[0] && (
+                        {availableVarietyNames.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#111111] mb-1">
+                      বিজ্ঞাপন ট্যাগলাইন (ঐচ্ছিক)
+                    </label>
+                    <input
+                      type="text"
+                      value={prodTagline}
+                      onChange={(e) => setProdTagline(e.target.value)}
+                      placeholder="যেমন: সীমিত স্টক / ঈদ কালেকশন"
+                      className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:bg-white focus:border-[#E5006D]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#111111] mb-1">
+                      পণ্যের বিবরণ *
+                    </label>
+                    <textarea
+                      required
+                      rows={3}
+                      value={prodDesc}
+                      onChange={(e) => setProdDesc(e.target.value)}
+                      placeholder={
+                        isCosmeticsVariety(prodVariety)
+                          ? 'ব্র্যান্ড, ওজন/ml, শেড, স্কিন টাইপ ও ব্যবহারবিধি লিখুন...'
+                          : 'কাপড়, সাইজ, ডিজাইন ও মান সম্পর্কে লিখুন...'
+                      }
+                      className="w-full px-3 py-2 text-sm bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:bg-white focus:border-[#E5006D]"
+                    />
+                  </div>
+
+                  {/* Photos Upload / Drive / URL */}
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-[#111111]">
+                      পণ্যের ছবি (সর্বোচ্চ ৬টি) *
+                    </label>
+
+                    <div className="flex flex-wrap gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#F8F8FA] border border-[#EAECEF] rounded-lg hover:border-[#E5006D] cursor-pointer">
+                        <Upload className="w-3.5 h-3.5 text-[#E5006D]" />
+                        <span>{uploadingImage ? 'আপলোড হচ্ছে...' : 'ছবি আপলোড'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          multiple
+                          className="hidden"
+                          disabled={uploadingImage}
+                          onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                            const files = Array.from(e.target.files || []).slice(0, 6);
+                            for (const file of files) {
+                              await uploadLocalFile(file, (url) =>
+                                setProdImages((prev) => [...prev, url].slice(0, 6))
+                              );
+                            }
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+
+                      {accessToken && (
+                        <button
+                          type="button"
+                          onClick={() => void openDrivePicker('product')}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#F8F8FA] border border-[#EAECEF] rounded-lg hover:border-[#E5006D] cursor-pointer"
+                        >
+                          <FolderOpen className="w-3.5 h-3.5 text-[#E5006D]" />
+                          <span>Google Drive</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={imageUrlInput}
+                        onChange={(e) => setImageUrlInput(e.target.value)}
+                        placeholder="অথবা ছবির লিংক পেস্ট করুন..."
+                        className="flex-1 px-3 py-2 text-xs bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:border-[#E5006D]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = imageUrlInput.trim();
+                          if (url) {
+                            setProdImages((prev) => [...prev, url].slice(0, 6));
+                            setImageUrlInput('');
+                          }
+                        }}
+                        className="px-3 py-2 text-xs font-medium bg-[#111111] text-white rounded-lg cursor-pointer"
+                      >
+                        যোগ
+                      </button>
+                    </div>
+
+                    {prodImages.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex flex-wrap gap-2">
+                          {prodImages.map((img, idx) => (
+                            <div
+                              key={`${img}-${idx}`}
+                              className={`relative w-18 h-18 rounded-xl overflow-hidden bg-white border-2 ${
+                                idx === 0 ? 'border-[#E5006D]' : 'border-[#EAECEF]'
+                              }`}
+                            >
                               <img
-                                src={product.images[0]}
-                                alt={product.name}
+                                src={img}
+                                alt=""
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover"
                               />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#111111] truncate">
-                              {product.name}
-                            </p>
-                            <p className="text-xs text-[#52525B] tabular-nums">
-                              {product.variety} · ৳ {product.price.toLocaleString('bn-BD')} ·{' '}
-                              {product.colors.length.toLocaleString('bn-BD')}টি রঙ
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => startEditProduct(product)}
-                            aria-label="পণ্য এডিট করুন"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-white text-[#111111] hover:border-[#E5006D] hover:text-[#E5006D] border border-[#EAECEF] rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            <span>এডিট</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfirmAction({
-                                title: 'পণ্যটি মুছে ফেলতে চান?',
-                                description: `"${product.name}" শপ থেকে স্থায়ীভাবে মুছে যাবে।`,
-                                confirmLabel: 'মুছে ফেলুন',
-                                onConfirm: async () => {
-                                  await deleteDoc(doc(db, 'products', product.id));
-                                  if (editingProductId === product.id) {
-                                    resetProductForm();
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setProdImages((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                aria-label="ছবি সরান"
+                                className="absolute top-0.5 right-0.5 bg-black/75 text-white rounded-full w-4.5 h-4.5 text-[10px] flex items-center justify-center cursor-pointer hover:bg-red-600"
+                              >
+                                ×
+                              </button>
+                              {idx === 0 ? (
+                                <span className="absolute bottom-0 inset-x-0 bg-[#E5006D]/90 text-white text-[9px] font-bold text-center py-0.5">
+                                  মূল ছবি
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setProdImages((prev) => {
+                                      const next = [...prev];
+                                      const [picked] = next.splice(idx, 1);
+                                      return [picked, ...next];
+                                    })
                                   }
-                                  await onRefreshCatalog();
-                                  setStatusNotice('পণ্যটি মুছে ফেলা হয়েছে।');
-                                },
-                              })
-                            }
-                            aria-label="পণ্য ডিলিট করুন"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-red-50 text-red-600 hover:bg-red-600 hover:text-white border border-red-200 rounded-lg transition-colors cursor-pointer"
+                                  title="মূল ছবি হিসেবে সেট করুন"
+                                  className="absolute bottom-0 inset-x-0 bg-black/70 hover:bg-[#E5006D] text-white text-[9px] font-medium text-center py-0.5 inline-flex items-center justify-center gap-0.5 cursor-pointer"
+                                >
+                                  <Star className="w-2.5 h-2.5" />
+                                  <span>মূল</span>
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                        {prodImages.length > 1 && (
+                          <p className="text-[10px] text-[#52525B]">
+                            যেকোনো ছবির নিচে “মূল” বাটনে ক্লিক করলে সেটি শপের প্রধান ছবি হবে।
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Product Colors / Cosmetics Shades & Multicolor */}
+                  <div className="space-y-2.5 p-3 rounded-xl bg-[#F8F8FA] border border-[#EAECEF]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="block text-xs font-semibold text-[#111111]">
+                        {isCosmeticsVariety(prodVariety)
+                          ? 'কসমেটিকস শেড / রঙের অপশন (মাল্টিকালার সহ) *'
+                          : 'রঙের অপশন (মাল্টিকালার সহ, সর্বোচ্চ ২০টি) *'}
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProdColors((prev) => {
+                              const exists = prev.some(
+                                (c) =>
+                                  c.name.toLowerCase() === MULTICOLOR_OPTION.name.toLowerCase() ||
+                                  c.hex === 'multicolor'
+                              );
+                              if (exists) return prev;
+                              return [...prev, { ...MULTICOLOR_OPTION }].slice(0, 20);
+                            });
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-white border border-[#EAECEF] hover:border-[#E5006D] rounded-lg text-[#111111] cursor-pointer"
+                        >
+                          <span
+                            className="w-3 h-3 rounded-full border border-black/15"
+                            style={getColorSwatchStyle('multicolor')}
+                          />
+                          <span>+ মাল্টিকালার</span>
+                        </button>
+                        {prodColors.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setProdColors([])}
+                            className="text-[11px] font-medium text-red-600 hover:underline cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>ডিলিট</span>
+                            সব বাদ
                           </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Quick Preset Tabs: Fashion / Cosmetics Shades */}
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setColorPaletteTab('fashion')}
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                            colorPaletteTab === 'fashion'
+                              ? 'bg-[#111111] text-white'
+                              : 'bg-white text-[#52525B] border border-[#EAECEF]'
+                          }`}
+                        >
+                          ফ্যাশন ও মাল্টিকালার
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setColorPaletteTab('cosmetics')}
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                            colorPaletteTab === 'cosmetics'
+                              ? 'bg-[#E5006D] text-white'
+                              : 'bg-white text-[#52525B] border border-[#EAECEF]'
+                          }`}
+                        >
+                          কসমেটিকস শেড
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {(colorPaletteTab === 'cosmetics'
+                          ? COSMETICS_SHADE_PRESETS
+                          : FASHION_COLOR_PRESETS
+                        ).map((preset) => {
+                          const selected = prodColors.some(
+                            (c) => c.name.toLowerCase() === preset.name.toLowerCase()
+                          );
+                          return (
+                            <button
+                              key={preset.name}
+                              type="button"
+                              onClick={() => {
+                                setProdColors((prev) => {
+                                  if (selected) {
+                                    return prev.filter(
+                                      (c) => c.name.toLowerCase() !== preset.name.toLowerCase()
+                                    );
+                                  }
+                                  return [...prev, { name: preset.name, hex: preset.hex }].slice(
+                                    0,
+                                    20
+                                  );
+                                });
+                              }}
+                              className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                                selected
+                                  ? 'bg-[#FDF2F7] border-[#E5006D] text-[#111111]'
+                                  : 'bg-white border-[#EAECEF] text-[#52525B] hover:border-[#111111]/40'
+                              }`}
+                            >
+                              <span
+                                className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                                style={getColorSwatchStyle(preset.hex, preset.name)}
+                              />
+                              <span>{preset.name}</span>
+                              {selected && <Check className="w-3 h-3 text-[#E5006D]" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Custom Color / Shade Adder */}
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="color"
+                        value={newColorHex}
+                        onChange={(e) => setNewColorHex(e.target.value)}
+                        aria-label="কাস্টম রঙ বাছাই করুন"
+                        className="w-9 h-9 p-0.5 border border-[#EAECEF] rounded-lg bg-white cursor-pointer shrink-0"
+                      />
+                      <input
+                        type="text"
+                        value={newColorName}
+                        onChange={(e) => setNewColorName(e.target.value)}
+                        placeholder={
+                          isCosmeticsVariety(prodVariety)
+                            ? 'কাস্টম শেড (যেমন: শেড ০৪ / মভ রোজ)'
+                            : 'কাস্টম রঙের নাম (যেমন: মেরুন)'
+                        }
+                        className="flex-1 px-3 py-2 text-xs bg-white border border-[#EAECEF] rounded-lg focus:outline-none focus:border-[#E5006D]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (newColorName.trim()) {
+                            setProdColors((prev) =>
+                              [...prev, { name: newColorName.trim(), hex: newColorHex }].slice(
+                                0,
+                                20
+                              )
+                            );
+                            setNewColorName('');
+                          }
+                        }}
+                        className="px-3 py-2 text-xs font-medium bg-[#111111] text-white rounded-lg cursor-pointer whitespace-nowrap"
+                      >
+                        {isCosmeticsVariety(prodVariety) ? 'শেড যোগ' : 'রঙ যোগ'}
+                      </button>
+                    </div>
+
+                    {/* Selected Swatches */}
+                    {prodColors.length > 0 && (
+                      <div className="pt-1 space-y-1">
+                        <p className="text-[10px] font-semibold text-[#52525B] tabular-nums">
+                          নির্বাচিত ({prodColors.length.toLocaleString('bn-BD')}/২০):
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {prodColors.map((c, idx) => (
+                            <span
+                              key={`${c.name}-${idx}`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-white border border-[#EAECEF] rounded-md"
+                            >
+                              <span
+                                className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                                style={getColorSwatchStyle(c.hex, c.name)}
+                              />
+                              <span>{c.name}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setProdColors((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                aria-label={`${c.name} সরান`}
+                                className="text-[#52525B] hover:text-red-600 cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
                         </div>
                       </div>
-                    ))
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-4 text-xs font-medium text-[#111111] pt-1">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={prodIsNew}
+                        onChange={(e) => setProdIsNew(e.target.checked)}
+                      />
+                      <span>নতুন পণ্য</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={prodIsFeatured}
+                        onChange={(e) => setProdIsFeatured(e.target.checked)}
+                      />
+                      <span>শীর্ষ বিজ্ঞাপনে দেখান</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={prodInStock}
+                        onChange={(e) => setProdInStock(e.target.checked)}
+                      />
+                      <span>স্টকে আছে</span>
+                    </label>
+                  </div>
+
+                  {/* Live Storefront Card Preview */}
+                  {(prodName.trim() || prodImages.length > 0 || prodPrice) && (
+                    <div className="p-3 rounded-xl bg-[#F8F8FA] border border-[#EAECEF] space-y-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#52525B]">
+                        <Eye className="w-3.5 h-3.5 text-[#E5006D]" />
+                        <span>শপে যেমন দেখাবে (লাইভ প্রিভিউ)</span>
+                      </div>
+                      <div className="flex items-center gap-3 bg-white border border-[#EAECEF] rounded-xl p-2.5">
+                        <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#F8F8FA] border border-[#EAECEF] shrink-0 flex items-center justify-center">
+                          {prodImages[0] ? (
+                            <img
+                              src={prodImages[0]}
+                              alt="প্রিভিউ"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Package className="w-5 h-5 text-[#A1A1AA]" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-semibold text-[#52525B]">
+                              {prodVariety}
+                            </span>
+                            {prodIsNew && (
+                              <span className="text-[10px] font-bold text-[#E5006D] bg-[#FDF2F7] px-1.5 py-0.5 rounded">
+                                নতুন
+                              </span>
+                            )}
+                            {!prodInStock && (
+                              <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                                স্টক শেষ
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm font-semibold text-[#111111] truncate">
+                            {prodName.trim() || 'পণ্যের নাম এখানে দেখাবে'}
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-[#E5006D] tabular-nums">
+                              ৳ {Number(prodPrice || 0).toLocaleString('bn-BD')}
+                            </span>
+                            {prodTagline.trim() && (
+                              <span className="text-[10px] text-[#52525B] truncate">
+                                · {prodTagline.trim()}
+                              </span>
+                            )}
+                          </div>
+                          {prodColors.length > 0 && (
+                            <div className="flex items-center gap-1 pt-0.5">
+                              {prodColors.slice(0, 6).map((c, idx) => (
+                                <span
+                                  key={`${c.name}-${idx}`}
+                                  title={c.name}
+                                  className="w-3 h-3 rounded-full border border-black/15"
+                                  style={getColorSwatchStyle(c.hex, c.name)}
+                                />
+                              ))}
+                              {prodColors.length > 6 && (
+                                <span className="text-[10px] text-[#52525B] tabular-nums">
+                                  +{(prodColors.length - 6).toLocaleString('bn-BD')}
+                                </span>
+                              )}
+                              {productHasMulticolor(prodColors) && (
+                                <span className="text-[9px] font-semibold text-[#E5006D] ml-1">
+                                  মাল্টিকালার
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   )}
+
+                  <button
+                    type="submit"
+                    disabled={savingProduct}
+                    className="w-full py-3 text-sm font-semibold bg-[#E5006D] text-white rounded-lg hover:bg-[#C2005B] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {savingProduct
+                      ? 'সংরক্ষণ হচ্ছে...'
+                      : editingProductId
+                      ? 'পণ্য আপডেট করুন'
+                      : 'পণ্য প্রকাশ করুন'}
+                  </button>
+                </form>
+
+                {/* Existing Products List */}
+                <div
+                  ref={productListRef}
+                  className="lg:col-span-6 bg-white border border-[#EAECEF] rounded-2xl p-4 sm:p-5 space-y-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="font-display text-lg font-bold text-[#111111]">
+                        বর্তমান পণ্য তালিকা ({filteredProducts.length.toLocaleString('bn-BD')})
+                      </h2>
+                      {(productSearch ||
+                        productCategoryFilter !== 'all' ||
+                        productStockFilter !== 'all') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProductSearch('');
+                            setProductCategoryFilter('all');
+                            setProductStockFilter('all');
+                          }}
+                          className="text-xs font-semibold text-[#E5006D] hover:underline cursor-pointer"
+                        >
+                          ফিল্টার রিসেট
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <div className="relative sm:col-span-6">
+                        <Search className="w-4 h-4 text-[#52525B] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={productSearch}
+                          onChange={(e) => setProductSearch(e.target.value)}
+                          placeholder="নাম বা ট্যাগ খুঁজুন..."
+                          className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:border-[#E5006D]"
+                        />
+                      </div>
+                      <select
+                        value={productCategoryFilter}
+                        onChange={(e) => setProductCategoryFilter(e.target.value)}
+                        aria-label="ক্যাটাগরি ফিল্টার"
+                        className="sm:col-span-3 px-2 py-1.5 text-xs bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:border-[#E5006D]"
+                      >
+                        <option value="all">সব ক্যাটাগরি</option>
+                        {availableVarietyNames.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={productStockFilter}
+                        onChange={(e) =>
+                          setProductStockFilter(
+                            e.target.value as 'all' | 'in_stock' | 'out_of_stock'
+                          )
+                        }
+                        aria-label="স্টক ফিল্টার"
+                        className="sm:col-span-3 px-2 py-1.5 text-xs bg-[#F8F8FA] border border-[#EAECEF] rounded-lg focus:outline-none focus:border-[#E5006D]"
+                      >
+                        <option value="all">সব স্টক</option>
+                        <option value="in_stock">স্টকে আছে</option>
+                        <option value="out_of_stock">স্টক শেষ</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5 max-h-[720px] overflow-y-auto pr-1">
+                    {filteredProducts.length === 0 ? (
+                      <div className="p-8 text-center rounded-xl bg-[#F8F8FA] border border-[#EAECEF] text-sm text-[#52525B]">
+                        {products.length === 0
+                          ? 'এখনো কোনো পণ্য নেই। ফর্ম থেকে নতুন পণ্য যোগ করুন।'
+                          : 'ফিল্টার অনুযায়ী কোনো পণ্য পাওয়া যায়নি।'}
+                      </div>
+                    ) : (
+                      filteredProducts.map((product) => (
+                        <div
+                          key={product.id}
+                          className={`p-3 rounded-xl border space-y-2.5 transition-colors ${
+                            editingProductId === product.id
+                              ? 'bg-[#FDF2F7]/60 border-[#E5006D]'
+                              : 'bg-[#F8F8FA] border-[#EAECEF]'
+                          }`}
+                        >
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-16 h-16 rounded-lg overflow-hidden bg-white border border-[#EAECEF] shrink-0">
+                              {product.images[0] ? (
+                                <img
+                                  src={product.images[0]}
+                                  alt={product.name}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-[#A1A1AA]">
+                                  <Package className="w-5 h-5" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p className="text-sm font-semibold text-[#111111] leading-snug line-clamp-2">
+                                {product.name}
+                              </p>
+                              <p className="text-xs text-[#52525B] tabular-nums">
+                                {product.variety} ·{' '}
+                                <span className="font-semibold text-[#E5006D]">
+                                  ৳ {product.price.toLocaleString('bn-BD')}
+                                </span>{' '}
+                                · {product.colors.length.toLocaleString('bn-BD')}টি{' '}
+                                {isCosmeticsVariety(product.variety) ? 'শেড' : 'রঙ'}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`px-2 py-0.5 text-[10px] font-bold rounded ${
+                                    product.inStock
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  }`}
+                                >
+                                  {product.inStock ? 'স্টকে আছে' : 'স্টক শেষ'}
+                                </span>
+                                {productHasMulticolor(product.colors) && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-[#FDF2F7] text-[#E5006D] rounded">
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full border border-black/15"
+                                      style={getColorSwatchStyle('multicolor')}
+                                    />
+                                    <span>মাল্টিকালার</span>
+                                  </span>
+                                )}
+                                {product.isNew && (
+                                  <span className="px-2 py-0.5 text-[10px] font-bold bg-[#FDF2F7] text-[#E5006D] rounded">
+                                    নতুন
+                                  </span>
+                                )}
+                                {product.isFeatured && (
+                                  <span className="px-2 py-0.5 text-[10px] font-bold bg-[#111111] text-white rounded">
+                                    শীর্ষ
+                                  </span>
+                                )}
+                              </div>
+                              {product.colors.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                  {product.colors.slice(0, 8).map((c, idx) => (
+                                    <span
+                                      key={`${c.name}-${idx}`}
+                                      title={c.name}
+                                      className="w-3 h-3 rounded-full border border-black/15"
+                                      style={getColorSwatchStyle(c.hex, c.name)}
+                                    />
+                                  ))}
+                                  {product.colors.length > 8 && (
+                                    <span className="text-[10px] text-[#52525B] tabular-nums">
+                                      +{(product.colors.length - 8).toLocaleString('bn-BD')}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EAECEF]">
+                            <button
+                              type="button"
+                              disabled={togglingStockId === product.id}
+                              onClick={() => void handleToggleProductStock(product)}
+                              className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-colors cursor-pointer disabled:opacity-50 ${
+                                product.inStock
+                                  ? 'bg-white text-amber-700 border-amber-200 hover:bg-amber-50'
+                                  : 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                              }`}
+                            >
+                              {togglingStockId === product.id
+                                ? 'আপডেট...'
+                                : product.inStock
+                                ? 'স্টক শেষ করুন'
+                                : 'স্টক চালু করুন'}
+                            </button>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => duplicateProduct(product)}
+                                aria-label="পণ্য কপি করুন"
+                                title="কপি করে নতুন পণ্য তৈরি করুন"
+                                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-white text-[#52525B] hover:border-[#111111] hover:text-[#111111] border border-[#EAECEF] rounded-lg transition-colors cursor-pointer"
+                              >
+                                <CopyPlus className="w-3.5 h-3.5" />
+                                <span>কপি</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => startEditProduct(product)}
+                                aria-label="পণ্য এডিট করুন"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-white text-[#111111] hover:border-[#E5006D] hover:text-[#E5006D] border border-[#EAECEF] rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>এডিট</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmAction({
+                                    title: 'পণ্যটি মুছে ফেলতে চান?',
+                                    description: `"${product.name}" শপ থেকে স্থায়ীভাবে মুছে যাবে।`,
+                                    confirmLabel: 'মুছে ফেলুন',
+                                    onConfirm: async () => {
+                                      await deleteDoc(doc(db, 'products', product.id));
+                                      if (editingProductId === product.id) {
+                                        resetProductForm();
+                                      }
+                                      await onRefreshCatalog();
+                                      setStatusNotice('পণ্যটি মুছে ফেলা হয়েছে।');
+                                    },
+                                  })
+                                }
+                                aria-label="পণ্য ডিলিট করুন"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-red-50 text-red-600 hover:bg-red-600 hover:text-white border border-red-200 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>ডিলিট</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

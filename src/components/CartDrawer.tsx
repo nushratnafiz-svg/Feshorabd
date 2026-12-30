@@ -1,5 +1,6 @@
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useEffect } from 'react';
+import { getColorSwatchStyle, isCosmeticsVariety } from '../data/starterCatalog';
 import { CartItem } from '../types';
 
 interface CartDrawerProps {
@@ -98,10 +99,16 @@ export function CartDrawer({
                       </p>
                       <div className="flex items-center gap-1.5 mt-0.5 text-xs text-[#52525B]">
                         <span
-                          className="w-3 h-3 rounded-full border border-black/15 inline-block"
-                          style={{ backgroundColor: item.selectedColor.hex }}
+                          className="w-3 h-3 rounded-full border border-black/15 inline-block shrink-0"
+                          style={getColorSwatchStyle(
+                            item.selectedColor.hex,
+                            item.selectedColor.name
+                          )}
                         />
-                        <span>রঙ: {item.selectedColor.name}</span>
+                        <span>
+                          {isCosmeticsVariety(item.product.variety) ? 'শেড' : 'রঙ'}:{' '}
+                          {item.selectedColor.name}
+                        </span>
                       </div>
                     </div>
                     <button
